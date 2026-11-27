@@ -91,7 +91,8 @@ One complete loop: **set up teams → start game → chart shots (+ timing) → 
 | Area | In v1 | Later |
 | --- | --- | --- |
 | Teams | Create/edit roster, positions, colour | Shared invites, seasons |
-| Games | Fours & MD, ends, hammer, sheet, opponent | Multi-device sync, brackets |
+| Games | Fours & MD, ends, hammer, sheet, opponent, charting scope | Multi-device sync, brackets |
+| Charting scope | **My team only** or **Both teams** (chosen at game start; changeable mid-game) | Per-player scouting packs for opponents |
 | Shots | Type, turn, 0–4/X, thrower, end#, stone# | House diagram charting |
 | Timing | Split & hog-to-hog stopwatch | Bluetooth watch, ice trends |
 | Scoreboard | Classic end-by-end board + totals | Broadcast overlays, PDF |
@@ -111,24 +112,36 @@ One complete loop: **set up teams → start game → chart shots (+ timing) → 
 ### B. Start game
 
 1. Pick format: Fours or Mixed Doubles
-2. Select home team + opponent (or ad-hoc)
-3. Ends (8/10), sheet, hammer / LSD winner
-4. MD: placement decision + Power Play flag
+2. Select **your team** + opponent (name required; full roster optional)
+3. Choose **charting scope**: My team only | Both teams
+4. Ends (8/10), sheet, hammer / LSD winner
+5. MD: placement decision + Power Play flag
+
+### Charting scope (locked decision)
+
+| Mode | Shot entry | Scoreboard | Stats |
+| --- | --- | --- | --- |
+| **My team only** | Advance through your stones only; opponent deliveries are skipped (still show whose rock is up for context) | Full end scores for both sides | % for your roster only |
+| **Both teams** | Chart every stone for both sides | Same | % for both rosters |
+
+- Chosen at game start; can be switched mid-game (e.g. start my-team, flip to both if a spare charts).
+- In my-team mode, opponent stones do not require type/turn/grade; optional note that a stone was delivered so end progress stays correct.
+- Scoreboard always tracks both teams’ end scores regardless of charting scope.
 
 ### C. Record a shot
 
-1. Auto-advance thrower & stone from lineup
+1. Auto-advance thrower & stone from lineup **and charting scope**
 2. Select shot type + turn
 3. Optional: split and/or hog-to-hog timer
 4. Grade 0–4 or X
-5. Save → next stone; support undo
+5. Save → next chartable stone; support undo
 
 ### D. End & scoreboard
 
 1. Enter points for scoring team (blank = 0)
 2. Update hammer rules
 3. Refresh board; next end
-4. Post-game: % by player and shot family
+4. Post-game: % by player and shot family (scoped to charted teams)
 
 ---
 
@@ -136,9 +149,9 @@ One complete loop: **set up teams → start game → chart shots (+ timing) → 
 
 - **Team** — id, name, colour, formatPreference, players[]
 - **Player** — id, name, preferredPosition, handedness (display only)
-- **Game** — id, format, endsScheduled, sheet, startedAt, status, homeTeam, awayTeam, hammerTeamId
+- **Game** — id, format, endsScheduled, sheet, startedAt, status, homeTeam, awayTeam, hammerTeamId, **chartingScope** (`myTeam` | `bothTeams`), chartedTeamId (your team when scope is myTeam)
 - **End** — number, hammerTeamId, homeScore, awayScore, mdPlacement, powerPlayUsed
-- **Shot** — end#, stone#, teamId, playerId, type, turn, grade, splitSec?, hogToHogSec?, notes?
+- **Shot** — end#, stone#, teamId, playerId?, type?, turn?, grade?, splitSec?, hogToHogSec?, notes?, **isCharted** (false for skipped opponent stones in my-team mode)
 
 Local-first SwiftData. No accounts or cloud in v1.
 
@@ -165,12 +178,12 @@ Use **ArrangementView** + **reservedRegion** for layout. Use **onHingeChange** o
 
 - Home — resume, new game, teams, recents
 - Teams — list / detail / edit roster
-- New Game — format wizard + hammer / MD setup
-- Live Chart — type, turn, grade, timers
-- Scoreboard — ends grid + totals
+- New Game — format wizard, charting scope, hammer / MD setup
+- Live Chart — type, turn, grade, timers; respects my-team vs both
+- Scoreboard — ends grid + totals (always both teams)
 - End Review — shots this end + enter score
-- Game Summary — player %, family %, timing
-- Settings — default ends, grade tips, haptics
+- Game Summary — player %, family %, timing for charted team(s)
+- Settings — default ends, default charting scope, grade tips, haptics
 
 ---
 
@@ -186,9 +199,9 @@ Use **ArrangementView** + **reservedRegion** for layout. Use **onHingeChange** o
 
 ## 9. Build phases
 
-1. **Foundation** — models, sample data, navigation; fours vs MD sequencing
-2. **Charting** — live entry, undo, timers, end scores; outer-display speed
-3. **Scoreboard & stats** — board + percentages; X / blank-end edge cases
+1. **Foundation** — models (incl. chartingScope), sample data, navigation; fours vs MD sequencing
+2. **Charting** — live entry for my-team & both modes, undo, timers, end scores; outer-display speed
+3. **Scoreboard & stats** — board + percentages scoped to charted teams; X / blank-end edge cases
 4. **Duo layouts** — ArrangementView Live Game; tent scoreboard
 5. **Polish** — empty/error states, haptics, README, hinge previews
 
@@ -199,7 +212,7 @@ Use **ArrangementView** + **reservedRegion** for layout. Use **onHingeChange** o
 | Topic | Recommendation |
 | --- | --- |
 | Bonus grades 5–6 | Omit in v1 (current CURLIT: no bonus). Keep 0–4 + X. |
-| Who is charted | Both teams by default; “my team only” filter |
+| Charting scope | **Decided:** My team only **or** both teams (see §4). Default at start: My team only (faster for a playing teammate); both available for dedicated charting. |
 | Opponent roster | Optional names; else Opp Lead/Second/… placeholders |
 | Lineup changes | Manual override of thrower / stone# |
 | Visual design | Ice-rink: deep slate, house-ring accents, high-contrast grade controls |
