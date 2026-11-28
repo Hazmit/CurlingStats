@@ -83,7 +83,7 @@ struct ShotEditSheet: View {
                 } header: {
                     Text("Timing (seconds)")
                 } footer: {
-                    Text("Leave blank for no time.")
+                    Text("Tap ✕ or leave blank for no time.")
                 }
 
                 Section {
@@ -112,13 +112,27 @@ struct ShotEditSheet: View {
     }
 
     private func timeField(_ title: String, text: Binding<String>) -> some View {
-        HStack {
+        let hasTime = !text.wrappedValue.trimmingCharacters(in: .whitespaces).isEmpty
+        return HStack {
             Text(title)
             Spacer()
             TextField("—", text: text)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
                 .frame(maxWidth: 90)
+            // Always occupies its space so the field doesn't shift when a time is added or cleared.
+            Button {
+                text.wrappedValue = ""
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .opacity(hasTime ? 1 : 0)
+            .disabled(!hasTime)
+            .accessibilityLabel("Clear \(title)")
+            .accessibilityHidden(!hasTime)
         }
     }
 

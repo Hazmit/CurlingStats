@@ -42,6 +42,8 @@ struct GameSummaryView: View {
 
                     ScoreboardView(game: game)
 
+                    TeamColorCard(game: game)
+
                     HammerCard(game: game)
 
                     LSDCard(game: game)

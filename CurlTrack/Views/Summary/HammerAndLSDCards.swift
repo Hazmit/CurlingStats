@@ -1,6 +1,107 @@
 import SwiftData
 import SwiftUI
 
+// MARK: - Team colours
+
+/// Lets the user change each team's colour for this game after it was created.
+struct TeamColorCard: View {
+    @Bindable var game: Game
+
+    private var sameColor: Bool {
+        let h = game.homeColor, a = game.awayColor
+        return abs(h.red - a.red) + abs(h.green - a.green) + abs(h.blue - a.blue) < 0.02
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Team colors")
+                    .font(.system(size: 18, weight: .bold, design: .serif))
+                    .foregroundStyle(CurlTheme.houseWhite)
+                Text("Changes the colors for this game only. Your saved teams keep theirs.")
+                    .font(.caption)
+                    .foregroundStyle(CurlTheme.iceFog.opacity(0.65))
+            }
+
+            colorRow(isHome: true)
+            colorRow(isHome: false)
+
+            if sameColor {
+                Label("Both teams are the same color, which makes the scoreboard harder to read.", systemImage: "exclamationmark.triangle")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(CurlTheme.accentGold.opacity(0.9))
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(CurlTheme.iceMid.opacity(0.55), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func colorRow(isHome: Bool) -> some View {
+        let current = isHome ? game.homeColor : game.awayColor
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(current.color)
+                    .frame(width: 14, height: 14)
+                    .overlay(Circle().stroke(CurlTheme.houseWhite.opacity(0.4), lineWidth: 1))
+                Text(game.teamName(isHome: isHome))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(CurlTheme.houseWhite)
+                    .lineLimit(1)
+            }
+            HStack(spacing: 10) {
+                ForEach(TeamColorToken.presets, id: \.name) { preset in
+                    swatch(preset, isHome: isHome, current: current)
+                }
+                Spacer(minLength: 0)
+                ColorPicker(
+                    "Custom color for \(game.teamName(isHome: isHome))",
+                    selection: Binding(
+                        get: { current.color },
+                        set: { game.setColor(isHome: isHome, to: Self.token(from: $0)) }
+                    ),
+                    supportsOpacity: false
+                )
+                .labelsHidden()
+                .frame(width: 30, height: 30)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(CurlTheme.iceDeep.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func swatch(_ preset: TeamColorToken, isHome: Bool, current: TeamColorToken) -> some View {
+        let selected = abs(preset.red - current.red) + abs(preset.green - current.green) + abs(preset.blue - current.blue) < 0.02
+        return Button {
+            game.setColor(isHome: isHome, to: preset)
+        } label: {
+            Circle()
+                .fill(preset.color)
+                .frame(width: 26, height: 26)
+                .overlay(Circle().stroke(CurlTheme.houseWhite.opacity(0.35), lineWidth: 1))
+                .overlay(
+                    Circle()
+                        .stroke(CurlTheme.accentGold, lineWidth: 2.5)
+                        .padding(-4)
+                        .opacity(selected ? 1 : 0)
+                )
+                .frame(width: 32, height: 32)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(preset.name) for \(game.teamName(isHome: isHome))")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private static func token(from color: Color) -> TeamColorToken {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return TeamColorToken(name: "Custom", red: Double(r), green: Double(g), blue: Double(b))
+    }
+}
+
 // MARK: - First-end hammer
 
 /// Lets the user choose (or correct) who had hammer in the first end from the game summary.

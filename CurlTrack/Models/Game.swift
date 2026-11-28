@@ -160,6 +160,19 @@ final class Game {
         return true
     }
 
+    /// Changes a team's colour for this game only. A saved team's own colour is not changed.
+    func setColor(isHome: Bool, to token: TeamColorToken) {
+        if isHome {
+            homeColorRed = token.red
+            homeColorGreen = token.green
+            homeColorBlue = token.blue
+        } else {
+            awayColorRed = token.red
+            awayColorGreen = token.green
+            awayColorBlue = token.blue
+        }
+    }
+
     func shouldChart(isHome: Bool) -> Bool {
         switch chartingScope {
         case .bothTeams: return true
