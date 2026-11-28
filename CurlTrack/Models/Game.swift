@@ -33,6 +33,9 @@ final class Game {
     @Relationship(deleteRule: .cascade, inverse: \Shot.game)
     var shots: [Shot]
 
+    @Relationship(deleteRule: .cascade, inverse: \LSDShot.game)
+    var lsdShots: [LSDShot]
+
     /// Snapshot of home lineup names/ids at game start for stable sequencing.
     var homeLineupJSON: Data
     var awayLineupJSON: Data
@@ -75,6 +78,7 @@ final class Game {
         self.awayTeam = awayTeam
         self.ends = []
         self.shots = []
+        self.lsdShots = []
         self.homeLineupJSON = (try? JSONEncoder().encode(homeLineup)) ?? Data()
         self.awayLineupJSON = (try? JSONEncoder().encode(awayLineup)) ?? Data()
     }
@@ -142,6 +146,18 @@ final class Game {
 
     func teamName(isHome: Bool) -> String {
         isHome ? homeTeamName : awayTeamName
+    }
+
+    static let maxTeamNameLength = 40
+
+    /// Renames the opponent for this game only. A saved team (if one was used) is not changed.
+    /// Blank names are rejected so the scoreboard never shows an empty team.
+    @discardableResult
+    func renameOpponent(to newName: String) -> Bool {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        awayTeamName = String(trimmed.prefix(Game.maxTeamNameLength))
+        return true
     }
 
     func shouldChart(isHome: Bool) -> Bool {

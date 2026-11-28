@@ -32,7 +32,8 @@ struct HomeView: View {
                     }
                     section(title: "Teams") {
                         if teams.isEmpty {
-                            Text("Create a team to start charting.", foregroundStyle: CurlTheme.iceFog.opacity(0.7))
+                            Text("Create a team to start charting.")
+                                .foregroundStyle(CurlTheme.iceFog.opacity(0.7))
                         } else {
                             ForEach(teams) { team in
                                 NavigationLink {
@@ -102,6 +103,16 @@ struct HomeView: View {
                 TeamsListView()
             } label: {
                 Label("Manage teams", systemImage: "person.3")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+            }
+            .buttonStyle(SecondaryIceButtonStyle())
+
+            NavigationLink {
+                TimingAnalysisView()
+            } label: {
+                Label("Timing analysis", systemImage: "stopwatch")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)

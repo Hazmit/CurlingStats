@@ -4,29 +4,30 @@ struct ShotEntryPanel: View {
     let game: Game
     let end: EndRecord
     let shot: Shot?
-    var onSkipOpponent: () -> Void
-    var onSave: (ShotType, TurnHandle, ShotGrade, Double?, Double?) -> Void
+    var onSave: (ShotType, TurnHandle, ShotGrade, Double?, Double?, String?) -> Void
     var onUndo: () -> Void
     var onEnterScore: () -> Void
+    var onRepair: () -> Void = {}
 
     @State private var shotType: ShotType = .draw
-    @State private var turn: TurnHandle = .inTurn
+    @State private var turn: TurnHandle = .clockwise
     @State private var timer = ShotTimerModel()
     @State private var didLoadShot = false
+    @State private var note = ""
+    @FocusState private var noteFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             header
             if let shot {
-                if shot.isCharted {
-                    chartingControls(for: shot)
-                } else {
-                    skipOpponentCard(shot)
-                }
+                chartingControls(for: shot)
             } else if end.sortedShots.allSatisfy(\.isResolved) {
                 endCompleteCard
             } else {
-                ProgressView()
+                // No stone is actionable although some are unresolved. Settle them right away
+                // rather than showing an indefinite spinner.
+                Color.clear.frame(height: 1)
+                    .task { onRepair() }
             }
         }
         .padding(16)
@@ -38,7 +39,9 @@ struct ShotEntryPanel: View {
         .onChange(of: shot?.id) { _, _ in
             timer.resetResults()
             shotType = .draw
-            turn = .inTurn
+            turn = .clockwise
+            note = ""
+            noteFocused = false
         }
     }
 
@@ -78,23 +81,6 @@ struct ShotEntryPanel: View {
         return "\(side) · Stone \(shot.stoneNumber)\(hammer)"
     }
 
-    private func skipOpponentCard(_ shot: Shot) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Opponent stone")
-                .font(.headline)
-                .foregroundStyle(CurlTheme.houseWhite)
-            Text("Charting is set to \(game.chartingScope.displayName.lowercased()). Mark this delivery and continue to your next stone.")
-                .font(.subheadline)
-                .foregroundStyle(CurlTheme.iceFog.opacity(0.8))
-            Button(action: onSkipOpponent) {
-                Label("Mark delivered", systemImage: "forward.fill")
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-            }
-            .buttonStyle(PrimaryIceButtonStyle())
-        }
-    }
-
     private var endCompleteCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("All stones recorded")
@@ -118,6 +104,7 @@ struct ShotEntryPanel: View {
             turnPicker
             timerBlock
             gradePad
+            noteBlock
         }
     }
 
@@ -207,7 +194,7 @@ struct ShotEntryPanel: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(kind.displayName)
                     .font(.caption.weight(.bold))
-                Text(timer.activeKind == kind ? "Tap to stop" : (value.map { timer.format($0) + "s" } ?? kind.hint))
+                Text(activeText(for: kind) ?? (value.map { timer.format($0) + "s" } ?? kind.hint))
                     .font(.caption2)
                     .foregroundStyle(CurlTheme.iceFog.opacity(0.75))
                     .lineLimit(2)
@@ -225,6 +212,41 @@ struct ShotEntryPanel: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(CurlTheme.houseWhite)
+    }
+
+    private var noteBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("NOTE")
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .tracking(1.2)
+                .foregroundStyle(CurlTheme.iceFog.opacity(0.55))
+            TextField("Optional note (type before grading)", text: $note, axis: .vertical)
+                .lineLimit(1...4)
+                .focused($noteFocused)
+                .textInputAutocapitalization(.sentences)
+                .font(.subheadline)
+                .foregroundStyle(CurlTheme.houseWhite)
+                .padding(12)
+                .background(CurlTheme.iceDeep.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(noteFocused ? CurlTheme.accentGold : Color.clear, lineWidth: 1.5)
+                )
+                .toolbar {
+                    ToolbarItemGroup(placement: .keyboard) {
+                        Spacer()
+                        Button("Done") { noteFocused = false }
+                    }
+                }
+        }
+    }
+
+    private func activeText(for kind: TimerKind) -> String? {
+        guard timer.activeKind == kind else { return nil }
+        switch kind {
+        case .split: return "Tap at near hog · starts Hog–Hog"
+        case .hogToHog: return "Tap to stop"
+        }
     }
 
     private var gradePad: some View {
@@ -263,7 +285,9 @@ struct ShotEntryPanel: View {
             timer.stop(save: true)
         }
         let type = grade == .excluded ? .throwThrough : shotType
-        onSave(type, turn, grade, timer.splitResult, timer.hogToHogResult)
+        onSave(type, turn, grade, timer.splitResult, timer.hogToHogResult, note)
         timer.resetResults()
+        note = ""
+        noteFocused = false
     }
 }

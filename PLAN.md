@@ -52,7 +52,7 @@ Sources: CURLIT *Curling Statistics: How to Score* (2025–26), Curl Coach chart
 
 ### Turn (handle)
 
-Clockwise = in-turn (I); counter-clockwise = out-turn (O), viewed from above. Player handedness does not change the code.
+Clockwise (CW) or counter-clockwise (CCW), viewed from above. This reads the same for left- and right-handed players, unlike in-turn/out-turn. (Stored values stay `inTurn` = CW and `outTurn` = CCW so older games load unchanged.)
 
 ### Timing
 

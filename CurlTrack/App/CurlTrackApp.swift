@@ -10,6 +10,7 @@ struct CurlTrackApp: App {
             Game.self,
             EndRecord.self,
             Shot.self,
+            LSDShot.self,
         ])
         let configuration = ModelConfiguration(isStoredInMemoryOnly: false)
         do {

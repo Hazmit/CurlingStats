@@ -5,9 +5,13 @@ struct LiveGameView: View {
     @Bindable var game: Game
     @Environment(\.modelContext) private var modelContext
 
-    @State private var showingScoreSheet = false
+    /// The end whose score is being entered. Held explicitly so the sheet keeps showing that end
+    /// while the engine advances `game.currentEnd` to the next one during dismissal.
+    @State private var scoringEnd: EndRecord?
     @State private var showingSummary = false
     @State private var showingScopeSheet = false
+    @State private var editingEnd: EndRecord?
+    @State private var editingShot: Shot?
 
     private var end: EndRecord? { game.currentEnd }
     private var currentShot: Shot? {
@@ -19,32 +23,28 @@ struct LiveGameView: View {
         ZStack {
             IceBackground()
             if let end {
-                ScrollView {
-                    DuoAdaptiveSplit {
-                        ShotEntryPanel(
-                            game: game,
-                            end: end,
-                            shot: currentShot,
-                            onSkipOpponent: { skipOpponent() },
-                            onSave: { type, turn, grade, split, hog in
-                                saveShot(type: type, turn: turn, grade: grade, split: split, hog: hog)
-                            },
-                            onUndo: { undo() },
-                            onEnterScore: { showingScoreSheet = true }
-                        )
-                    } secondary: {
-                        VStack(spacing: 14) {
-                            ScoreboardView(game: game)
-                            ShotLogView(game: game, end: end)
-                            if game.status == .completed {
-                                Button("View summary") { showingSummary = true }
-                                    .buttonStyle(PrimaryIceButtonStyle())
-                                    .padding(.top, 4)
-                            }
+                DuoAdaptiveSplit {
+                    ShotEntryPanel(
+                        game: game,
+                        end: end,
+                        shot: currentShot,
+                        onSave: { type, turn, grade, split, hog, note in
+                            saveShot(type: type, turn: turn, grade: grade, split: split, hog: hog, note: note)
+                        },
+                        onUndo: { undo() },
+                        onEnterScore: { scoringEnd = end },
+                        onRepair: { repairEnd() }
+                    )
+                } secondary: {
+                    VStack(spacing: 14) {
+                        ScoreboardView(game: game, onSelectEnd: { editingEnd = $0 })
+                        ShotLogView(game: game, end: end, onSelectShot: { editingShot = $0 })
+                        if game.status == .completed {
+                            Button("View summary") { showingSummary = true }
+                                .buttonStyle(PrimaryIceButtonStyle())
+                                .padding(.top, 4)
                         }
                     }
-                    .padding(16)
-                    .padding(.bottom, 28)
                 }
             } else {
                 ContentUnavailableView("No end in progress", systemImage: "flag")
@@ -73,11 +73,27 @@ struct LiveGameView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingScoreSheet) {
-            if let end {
-                EndScoreSheet(game: game, end: end) { home, away in
-                    GameEngine.completeEnd(end, homeScore: home, awayScore: away, game: game, context: modelContext)
-                }
+        .sheet(item: $scoringEnd) { scoring in
+            EndScoreSheet(game: game, end: scoring) { home, away in
+                GameEngine.completeEnd(scoring, homeScore: home, awayScore: away, game: game, context: modelContext)
+            }
+        }
+        .sheet(item: $editingEnd) { editing in
+            EndScoreSheet(game: game, end: editing) { home, away in
+                GameEngine.updateEndScore(editing, homeScore: home, awayScore: away, game: game, context: modelContext)
+            }
+        }
+        .sheet(item: $editingShot) { editing in
+            ShotEditSheet(game: game, shot: editing) { type, turn, grade, split, hog, note in
+                GameEngine.updateRecordedShot(
+                    editing,
+                    type: type,
+                    turn: turn,
+                    grade: grade,
+                    splitSeconds: split,
+                    hogToHogSeconds: hog,
+                    notes: note
+                )
             }
         }
         .sheet(isPresented: $showingSummary) {
@@ -98,12 +114,25 @@ struct LiveGameView: View {
         } message: {
             Text("Change who you grade for the rest of this game. Already recorded shots stay as they are.")
         }
+        .onAppear {
+            settleUnchartedShots()
+        }
         .onChange(of: end?.sortedShots.filter(\.isResolved).count) { _, _ in
             autoPromptScoreIfNeeded()
         }
+        .onChange(of: end?.id) { _, _ in
+            // A new end just began: make sure nothing is left waiting on an uncharted stone.
+            repairEnd()
+        }
     }
 
-    private func saveShot(type: ShotType, turn: TurnHandle, grade: ShotGrade, split: Double?, hog: Double?) {
+    /// Auto-delivers stones from a team that isn't being charted so we move straight to the next charted stone.
+    private func settleUnchartedShots() {
+        guard let end, game.status == .inProgress else { return }
+        GameEngine.autoSkipUncharted(in: end)
+    }
+
+    private func saveShot(type: ShotType, turn: TurnHandle, grade: ShotGrade, split: Double?, hog: Double?, note: String?) {
         guard let shot = currentShot else { return }
         GameEngine.recordShot(
             shot,
@@ -112,14 +141,9 @@ struct LiveGameView: View {
             grade: grade,
             splitSeconds: split,
             hogToHogSeconds: hog,
-            notes: nil
+            notes: note
         )
-        autoPromptScoreIfNeeded()
-    }
-
-    private func skipOpponent() {
-        guard let shot = currentShot, !shot.isCharted else { return }
-        GameEngine.skipUncharted(shot)
+        settleUnchartedShots()
         autoPromptScoreIfNeeded()
     }
 
@@ -130,9 +154,16 @@ struct LiveGameView: View {
 
     private func autoPromptScoreIfNeeded() {
         guard let end, game.status == .inProgress else { return }
-        if end.sortedShots.allSatisfy(\.isResolved), !end.isComplete {
-            showingScoreSheet = true
+        if end.sortedShots.allSatisfy(\.isResolved), !end.isComplete, scoringEnd == nil {
+            scoringEnd = end
         }
+    }
+
+    /// Recovers from any state where stones are unresolved but none is actionable, so the
+    /// shot panel can never be left waiting on nothing.
+    private func repairEnd() {
+        settleUnchartedShots()
+        autoPromptScoreIfNeeded()
     }
 
     private func refreshChartFlags() {
@@ -140,5 +171,6 @@ struct LiveGameView: View {
         for shot in end.shots where !shot.isResolved {
             shot.isCharted = game.shouldChart(isHome: shot.teamIsHome)
         }
+        settleUnchartedShots()
     }
 }

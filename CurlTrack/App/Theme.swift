@@ -20,6 +20,28 @@ enum CurlTheme {
     ]
 }
 
+extension CurlTheme {
+    /// Draw-family shots use cool colors and hit-family shots use warm ones, so the pie chart
+    /// shows the draw/hit mix at a glance.
+    static func shotTypeColor(_ type: ShotType) -> Color {
+        switch type {
+        case .draw: return Color(red: 0.25, green: 0.55, blue: 0.90)
+        case .guardShot: return Color(red: 0.35, green: 0.76, blue: 0.84)
+        case .front: return Color(red: 0.55, green: 0.66, blue: 0.96)
+        case .freeze: return Color(red: 0.42, green: 0.80, blue: 0.64)
+        case .raise: return Color(red: 0.64, green: 0.56, blue: 0.90)
+        case .wick: return Color(red: 0.30, green: 0.40, blue: 0.75)
+        case .takeout: return Color(red: 0.86, green: 0.30, blue: 0.30)
+        case .hitAndRoll: return Color(red: 0.93, green: 0.50, blue: 0.30)
+        case .clear: return Color(red: 0.88, green: 0.62, blue: 0.30)
+        case .doubleTakeout: return accentGold
+        case .promotion: return Color(red: 0.82, green: 0.42, blue: 0.58)
+        case .inOff: return Color(red: 0.68, green: 0.32, blue: 0.32)
+        case .throwThrough: return Color.secondary
+        }
+    }
+}
+
 struct IceBackground: View {
     var body: some View {
         ZStack {

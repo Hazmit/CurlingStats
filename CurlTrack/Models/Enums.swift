@@ -176,30 +176,27 @@ enum ShotType: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// Which way the handle turns, as seen from above. Clockwise/counter-clockwise reads the same
+/// for left- and right-handed throwers, unlike in-turn/out-turn.
 enum TurnHandle: String, Codable, CaseIterable, Identifiable {
-    case inTurn
-    case outTurn
+    // The stored values are the original "inTurn"/"outTurn" strings so games saved before the
+    // rename still load. In-turn was recorded as clockwise, so the meaning is unchanged.
+    case clockwise = "inTurn"
+    case counterClockwise = "outTurn"
 
     var id: String { rawValue }
 
     var code: String {
         switch self {
-        case .inTurn: return "I"
-        case .outTurn: return "O"
+        case .clockwise: return "CW"
+        case .counterClockwise: return "CCW"
         }
     }
 
     var displayName: String {
         switch self {
-        case .inTurn: return "In-turn"
-        case .outTurn: return "Out-turn"
-        }
-    }
-
-    var detail: String {
-        switch self {
-        case .inTurn: return "Clockwise"
-        case .outTurn: return "Counter-clockwise"
+        case .clockwise: return "Clockwise"
+        case .counterClockwise: return "Counter-clockwise"
         }
     }
 }

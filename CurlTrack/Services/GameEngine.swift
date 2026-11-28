@@ -158,14 +158,29 @@ enum GameEngine {
         }
 
         context.insert(end)
+        // If the other team throws first, move straight to our first stone.
+        autoSkipUncharted(in: end)
         return end
     }
 
+    /// The next stone the user needs to chart. Stones from a team that isn't being charted
+    /// are never actionable; they are settled automatically by `autoSkipUncharted`.
     static func nextActionableShot(in end: EndRecord, game: Game) -> Shot? {
-        end.sortedShots.first { !$0.isResolved }
+        end.sortedShots.first { $0.isCharted && !$0.isResolved }
     }
 
-    /// For my-team mode: skip an uncharted opponent stone without grading.
+    /// Settles uncharted stones (e.g. the opponent's in "My team only" mode) so play flows
+    /// straight from one charted stone to the next. Stops at the first charted stone still
+    /// waiting to be graded; if none remain, every trailing uncharted stone is settled too.
+    @MainActor
+    static func autoSkipUncharted(in end: EndRecord) {
+        for shot in end.sortedShots where !shot.isResolved {
+            if shot.isCharted { break }
+            skipUncharted(shot)
+        }
+    }
+
+    /// Marks an uncharted stone as delivered without grading it.
     @MainActor
     static func skipUncharted(_ shot: Shot) {
         guard !shot.isCharted else { return }
@@ -192,22 +207,63 @@ enum GameEngine {
         shot.grade = grade
         shot.splitSeconds = splitSeconds
         shot.hogToHogSeconds = hogToHogSeconds
-        if let notes, !notes.isEmpty {
-            shot.notes = notes
+        if let note = normalizedNote(notes) {
+            shot.notes = note
         }
         shot.recordedAt = .now
     }
 
+    /// Corrects a stone that was already charted (in any end). Only the grade-related details
+    /// change; the stone's place in the delivery order and its player stay as they were.
+    @MainActor
+    static func updateRecordedShot(
+        _ shot: Shot,
+        type: ShotType,
+        turn: TurnHandle,
+        grade: ShotGrade,
+        splitSeconds: Double?,
+        hogToHogSeconds: Double?,
+        notes: String?
+    ) {
+        guard shot.isCharted, shot.isResolved else { return }
+        // Same rule as when charting: an excluded stone is stored as a throw-through.
+        shot.shotType = grade == .excluded ? .throwThrough : type
+        shot.turn = turn
+        shot.grade = grade
+        shot.splitSeconds = splitSeconds
+        shot.hogToHogSeconds = hogToHogSeconds
+        // An empty note clears it.
+        shot.notes = normalizedNote(notes)
+    }
+
+    static let maxNoteLength = 500
+
+    /// Trims a note and caps its length; blank means "no note".
+    static func normalizedNote(_ text: String?) -> String? {
+        guard let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        return String(trimmed.prefix(maxNoteLength))
+    }
+
     @MainActor
     static func undoLastResolvedShot(in end: EndRecord) -> Shot? {
-        guard let last = end.sortedShots.reversed().first(where: \.isResolved) else { return nil }
-        last.shotTypeRaw = nil
-        last.turnRaw = nil
-        last.gradeRaw = nil
-        last.splitSeconds = nil
-        last.hogToHogSeconds = nil
-        last.notes = nil
+        let shots = end.sortedShots
+        // Undo targets the last stone the user actually charted. Auto-settled uncharted stones
+        // are skipped over (and reopened if they came after it) so undo never gets stuck on them.
+        guard let last = shots.last(where: { $0.isCharted && $0.isResolved }) else { return nil }
+        clearResult(of: last)
+        for shot in shots where shot.deliveryIndex > last.deliveryIndex && !shot.isCharted && shot.isResolved {
+            clearResult(of: shot)
+        }
         return last
+    }
+
+    private static func clearResult(of shot: Shot) {
+        shot.shotTypeRaw = nil
+        shot.turnRaw = nil
+        shot.gradeRaw = nil
+        shot.splitSeconds = nil
+        shot.hogToHogSeconds = nil
+        shot.notes = nil
     }
 
     @MainActor
@@ -222,15 +278,7 @@ enum GameEngine {
         end.awayScore = awayScore
         end.isComplete = true
 
-        // Hammer: scoring team gives up hammer; blank keeps hammer
-        let nextHammerIsHome: Bool
-        if homeScore == 0 && awayScore == 0 {
-            nextHammerIsHome = end.hammerIsHome
-        } else if homeScore > 0 {
-            nextHammerIsHome = false
-        } else {
-            nextHammerIsHome = true
-        }
+        let nextHammerIsHome = hammerAfter(end)
 
         if end.number >= game.endsScheduled {
             // Extra end if tied
@@ -242,6 +290,117 @@ enum GameEngine {
             }
         } else {
             _ = startEnd(game: game, number: end.number + 1, hammerIsHome: nextHammerIsHome, context: context)
+        }
+    }
+
+    /// Hammer for the end after `end`: the scoring team gives it up, a blank end keeps it.
+    static func hammerAfter(_ end: EndRecord) -> Bool {
+        let home = end.displayHomeScore
+        let away = end.displayAwayScore
+        if home == 0 && away == 0 {
+            return end.hammerIsHome
+        }
+        return home == 0
+    }
+
+    /// Corrects the score of an already-completed end (e.g. a mistake at end of the end).
+    ///
+    /// Knock-on effects are applied only where nothing has been charted yet, so recorded shots
+    /// are never discarded:
+    /// - The next end's hammer (and so its throwing order) follows the corrected score.
+    /// - Whether the game needs an extra end, or is finished, is re-evaluated.
+    @MainActor
+    static func updateEndScore(
+        _ end: EndRecord,
+        homeScore: Int,
+        awayScore: Int,
+        game: Game,
+        context: ModelContext
+    ) {
+        guard end.isComplete else { return }
+        end.homeScore = homeScore
+        end.awayScore = awayScore
+
+        // Later ends' hammer follows the corrected score (charted results are kept).
+        realignHammer(in: game)
+
+        reconcileGameResult(game: game, context: context)
+    }
+
+    /// An end can be safely re-ordered while nothing has been scored or charted in it.
+    private static func canRebuild(_ end: EndRecord) -> Bool {
+        !end.isComplete
+            && !end.hasScoreEntered
+            && !end.shots.contains { $0.isCharted && $0.isResolved }
+    }
+
+    /// Sets who has hammer in the first end, then carries that through every later end using
+    /// the scores already entered (the scoring team gives hammer up; a blank end keeps it).
+    ///
+    /// Nothing that was charted is lost: every stone keeps its team, player, stone number and
+    /// result. Only the order the two teams throw in changes.
+    @MainActor
+    static func setFirstEndHammer(isHome: Bool, game: Game) {
+        game.initialHammerIsHome = isHome
+        realignHammer(in: game)
+    }
+
+    /// Walks the ends in order and re-deals any end whose hammer no longer matches the
+    /// first-end hammer plus the scores before it.
+    @MainActor
+    static func realignHammer(in game: Game) {
+        var expected = game.initialHammerIsHome
+        for end in game.sortedEnds {
+            if end.hammerIsHome != expected {
+                redeal(end, hammerIsHome: expected, game: game)
+            }
+            expected = hammerAfter(end)
+        }
+    }
+
+    /// Changes which team throws first in an end without touching what was recorded: each
+    /// stone is matched by (team, stone number) to its new place in the order.
+    @MainActor
+    private static func redeal(_ end: EndRecord, hammerIsHome: Bool, game: Game) {
+        end.hammerIsHome = hammerIsHome
+        let slots = deliverySlots(
+            format: game.format,
+            hammerIsHome: hammerIsHome,
+            homeLineup: game.homeLineup,
+            awayLineup: game.awayLineup
+        )
+        for shot in end.shots {
+            if let slot = slots.first(where: { $0.teamIsHome == shot.teamIsHome && $0.stoneNumber == shot.stoneNumber }) {
+                shot.deliveryIndex = slot.deliveryIndex
+            }
+        }
+        // The other team may now throw first; settle its stones so play lands on ours.
+        autoSkipUncharted(in: end)
+    }
+
+    /// After a score correction, make sure the game has an extra end exactly when it's tied
+    /// after the scheduled ends.
+    @MainActor
+    private static func reconcileGameResult(game: Game, context: ModelContext) {
+        guard let last = game.sortedEnds.last else { return }
+        let tied = game.homeTotal == game.awayTotal
+
+        if last.isComplete {
+            guard last.number >= game.endsScheduled else { return }
+            if tied {
+                _ = startEnd(game: game, number: last.number + 1, hammerIsHome: hammerAfter(last), context: context)
+                game.status = .inProgress
+                game.completedAt = nil
+            } else {
+                game.status = .completed
+                game.completedAt = game.completedAt ?? .now
+            }
+        } else if last.number > game.endsScheduled, !tied, canRebuild(last) {
+            // The extra end is no longer needed.
+            game.ends.removeAll { $0.id == last.id }
+            context.delete(last)
+            game.status = .completed
+            game.completedAt = game.completedAt ?? .now
         }
     }
 

@@ -42,6 +42,10 @@ final class ShotTimerModel {
     func toggle(_ kind: TimerKind) {
         if activeKind == kind {
             stop(save: true)
+            // The split ends at the near hog, which is exactly where hog-to-hog begins.
+            if kind == .split {
+                start(.hogToHog)
+            }
         } else {
             if activeKind != nil {
                 stop(save: true)
