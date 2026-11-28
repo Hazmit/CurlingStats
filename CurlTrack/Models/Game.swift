@@ -23,6 +23,10 @@ final class Game {
     var initialHammerIsHome: Bool
     var homePowerPlayAvailable: Bool
     var awayPowerPlayAvailable: Bool
+    /// Mixed doubles: which of the four guard markers (0 = 4'6\", 3 = 10'6\") this sheet uses. Nil = default.
+    var mixedGuardPointRaw: Int?
+    /// Mixed doubles: whether the guard sits just in front of (true) or just behind its marker. Nil = in front.
+    var mixedGuardInFrontRaw: Bool?
 
     var homeTeam: Team?
     var awayTeam: Team?
@@ -74,6 +78,8 @@ final class Game {
         self.initialHammerIsHome = initialHammerIsHome
         self.homePowerPlayAvailable = format == .mixedDoubles
         self.awayPowerPlayAvailable = format == .mixedDoubles
+        self.mixedGuardPointRaw = nil
+        self.mixedGuardInFrontRaw = nil
         self.homeTeam = homeTeam
         self.awayTeam = awayTeam
         self.ends = []
@@ -171,6 +177,34 @@ final class Game {
             awayColorGreen = token.green
             awayColorBlue = token.blue
         }
+    }
+
+    // MARK: Mixed doubles setup
+
+    /// Index into `MixedDoublesSetup.guardDistances`.
+    var mixedGuardPoint: Int {
+        get {
+            let raw = mixedGuardPointRaw ?? MixedDoublesSetup.defaultGuardPoint
+            return min(max(raw, 0), MixedDoublesSetup.guardDistances.count - 1)
+        }
+        set { mixedGuardPointRaw = min(max(newValue, 0), MixedDoublesSetup.guardDistances.count - 1) }
+    }
+
+    var mixedGuardInFront: Bool {
+        get { mixedGuardInFrontRaw ?? true }
+        set { mixedGuardInFrontRaw = newValue }
+    }
+
+    /// True once `isHome` has used its one Power Play (optionally ignoring `end`, so it can be re-chosen there).
+    func hasUsedPowerPlay(isHome: Bool, excluding end: EndRecord? = nil) -> Bool {
+        ends.contains { candidate in
+            candidate.id != end?.id && (isHome ? candidate.powerPlayUsedByHome : candidate.powerPlayUsedByAway)
+        }
+    }
+
+    /// A team may use its Power Play once per game, never in an extra end.
+    func canUsePowerPlay(isHome: Bool, in end: EndRecord) -> Bool {
+        format == .mixedDoubles && end.number <= endsScheduled && !hasUsedPowerPlay(isHome: isHome, excluding: end)
     }
 
     func shouldChart(isHome: Bool) -> Bool {

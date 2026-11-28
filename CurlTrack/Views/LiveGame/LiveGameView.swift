@@ -12,6 +12,8 @@ struct LiveGameView: View {
     @State private var showingScopeSheet = false
     @State private var editingEnd: EndRecord?
     @State private var editingShot: Shot?
+    @State private var secondaryTab: GameTab = .status
+    @State private var houseDraft = HouseDraft()
 
     private var end: EndRecord? { game.currentEnd }
     private var currentShot: Shot? {
@@ -36,14 +38,18 @@ struct LiveGameView: View {
                         onRepair: { repairEnd() }
                     )
                 } secondary: {
-                    VStack(spacing: 14) {
-                        ScoreboardView(game: game, onSelectEnd: { editingEnd = $0 })
-                        ShotLogView(game: game, end: end, onSelectShot: { editingShot = $0 })
-                        if game.status == .completed {
-                            Button("View summary") { showingSummary = true }
-                                .buttonStyle(PrimaryIceButtonStyle())
-                                .padding(.top, 4)
+                    GameTabsPanel(selection: $secondaryTab) {
+                        VStack(spacing: 14) {
+                            ScoreboardView(game: game, onSelectEnd: { editingEnd = $0 })
+                            ShotLogView(game: game, end: end, onSelectShot: { editingShot = $0 })
+                            if game.status == .completed {
+                                Button("View summary") { showingSummary = true }
+                                    .buttonStyle(PrimaryIceButtonStyle())
+                                    .padding(.top, 4)
+                            }
                         }
+                    } house: {
+                        HousePositionView(game: game, end: end, currentShot: currentShot, draft: houseDraft)
                     }
                 }
             } else {
@@ -143,6 +149,8 @@ struct LiveGameView: View {
             hogToHogSeconds: hog,
             notes: note
         )
+        // Keep any house position edits made for this stone.
+        houseDraft.commitIfEditing(shot)
         settleUnchartedShots()
         autoPromptScoreIfNeeded()
     }

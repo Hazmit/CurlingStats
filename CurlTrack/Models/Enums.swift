@@ -249,6 +249,9 @@ enum ShotGrade: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// How the two "positioned" stones are set up at the start of a mixed doubles end.
+/// `positionA` (and `positionB`, kept so older saved games still load) mean the standard centre-line
+/// setup: the guard in Position A and the house stone in Position B.
 enum MixedPlacement: String, Codable, CaseIterable, Identifiable {
     case positionA
     case positionB
@@ -259,12 +262,27 @@ enum MixedPlacement: String, Codable, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .positionA: return "Centre guard (A)"
-        case .positionB: return "Back four-foot (B)"
+        case .positionA, .positionB: return "Standard (centre line)"
         case .powerPlayLeft: return "Power Play — left"
         case .powerPlayRight: return "Power Play — right"
         }
     }
+
+    var isPowerPlay: Bool {
+        self == .powerPlayLeft || self == .powerPlayRight
+    }
+
+    /// -1 for the left side of the board, +1 for the right; nil for the standard setup.
+    var powerPlaySide: Int? {
+        switch self {
+        case .powerPlayLeft: return -1
+        case .powerPlayRight: return 1
+        case .positionA, .positionB: return nil
+        }
+    }
+
+    /// The choices offered when setting up an end.
+    static let setupChoices: [MixedPlacement] = [.positionA, .powerPlayLeft, .powerPlayRight]
 }
 
 enum TeamSide: String, Codable {

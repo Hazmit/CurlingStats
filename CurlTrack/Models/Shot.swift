@@ -15,6 +15,8 @@ final class Shot {
     var splitSeconds: Double?
     var hogToHogSeconds: Double?
     var notes: String?
+    /// JSON-encoded `HousePosition`: the house after this shot and where the broom was held.
+    var housePositionJSON: Data?
     var isCharted: Bool
     var recordedAt: Date
 
@@ -41,6 +43,7 @@ final class Shot {
         self.splitSeconds = nil
         self.hogToHogSeconds = nil
         self.notes = nil
+        self.housePositionJSON = nil
         self.isCharted = isCharted
         self.recordedAt = .now
     }

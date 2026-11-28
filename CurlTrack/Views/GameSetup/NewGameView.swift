@@ -16,7 +16,8 @@ struct NewGameView: View {
     @State private var endsScheduled = 8
     @State private var sheetName = "Sheet A"
     @State private var hammerIsHome = true
-    @State private var mixedPlacement: MixedPlacement = .positionA
+    @State private var guardPoint = MixedDoublesSetup.defaultGuardPoint
+    @State private var guardInFront = true
     @State private var createdGameID: UUID?
 
     private var homeTeam: Team? {
@@ -115,12 +116,20 @@ struct NewGameView: View {
                 }
 
                 if format == .mixedDoubles {
-                    Section("Mixed doubles") {
-                        Picker("Opening placement", selection: $mixedPlacement) {
-                            ForEach(MixedPlacement.allCases) { placement in
-                                Text(placement.displayName).tag(placement)
+                    Section {
+                        Picker("Guard marker", selection: $guardPoint) {
+                            ForEach(MixedDoublesSetup.guardLabels.indices, id: \.self) { index in
+                                Text("\(MixedDoublesSetup.guardLabels[index]) from the house").tag(index)
                             }
                         }
+                        Picker("Guard placed", selection: $guardInFront) {
+                            Text("Just in front of marker").tag(true)
+                            Text("Just behind marker").tag(false)
+                        }
+                    } header: {
+                        Text("Mixed doubles")
+                    } footer: {
+                        Text("The guard stone's setup for the whole game. Use the House position tab at the start of an end to choose a Power Play.")
                     }
                 }
 
@@ -166,9 +175,13 @@ struct NewGameView: View {
             awayTeam: awayTeam,
             awayColor: awayColor,
             initialHammerIsHome: hammerIsHome,
-            mixedPlacement: mixedPlacement,
+            mixedPlacement: nil,
             context: modelContext
         )
+        if format == .mixedDoubles {
+            game.mixedGuardPoint = guardPoint
+            game.mixedGuardInFront = guardInFront
+        }
         createdGameID = game.id
     }
 }

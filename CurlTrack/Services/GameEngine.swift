@@ -264,6 +264,7 @@ enum GameEngine {
         shot.splitSeconds = nil
         shot.hogToHogSeconds = nil
         shot.notes = nil
+        shot.housePositionJSON = nil
     }
 
     @MainActor
@@ -291,6 +292,52 @@ enum GameEngine {
         } else {
             _ = startEnd(game: game, number: end.number + 1, hammerIsHome: nextHammerIsHome, context: context)
         }
+    }
+
+    // MARK: - Mixed doubles setup
+
+    /// Sets how the positioned stones are placed for `end`: the standard centre-line setup or a Power Play.
+    /// `calledByHome` is the team spending its Power Play. Returns false if that team has already used
+    /// it or the end can't have one (extra ends), in which case nothing changes.
+    ///
+    /// Positions already saved in this end follow the change, except stones the user has since moved.
+    @MainActor
+    @discardableResult
+    static func setMixedSetup(
+        _ placement: MixedPlacement,
+        calledByHome: Bool?,
+        for end: EndRecord,
+        game: Game
+    ) -> Bool {
+        guard game.format == .mixedDoubles else { return false }
+        let callerIsHome = calledByHome ?? end.hammerIsHome
+        if placement.isPowerPlay, !game.canUsePowerPlay(isHome: callerIsHome, in: end) { return false }
+
+        let old = HouseLogic.setupRocks(for: end)
+        end.mixedPlacement = placement
+        end.powerPlayUsedByHome = placement.isPowerPlay && callerIsHome
+        end.powerPlayUsedByAway = placement.isPowerPlay && !callerIsHome
+        syncPowerPlayAvailability(game)
+        HouseLogic.remapSavedPositions(in: end, from: old, to: HouseLogic.setupRocks(for: end))
+        return true
+    }
+
+    /// Changes which guard marker the sheet uses, and which side of it the guard sits. Applies to the
+    /// whole game; positions saved in `end` follow the change.
+    @MainActor
+    static func setGuardPlacement(point: Int, inFront: Bool, for end: EndRecord, game: Game) {
+        guard game.format == .mixedDoubles else { return }
+        let old = HouseLogic.setupRocks(for: end)
+        game.mixedGuardPoint = point
+        game.mixedGuardInFront = inFront
+        HouseLogic.remapSavedPositions(in: end, from: old, to: HouseLogic.setupRocks(for: end))
+    }
+
+    @MainActor
+    static func syncPowerPlayAvailability(_ game: Game) {
+        guard game.format == .mixedDoubles else { return }
+        game.homePowerPlayAvailable = !game.hasUsedPowerPlay(isHome: true)
+        game.awayPowerPlayAvailable = !game.hasUsedPowerPlay(isHome: false)
     }
 
     /// Hammer for the end after `end`: the scoring team gives it up, a blank end keeps it.
@@ -362,7 +409,10 @@ enum GameEngine {
     /// stone is matched by (team, stone number) to its new place in the order.
     @MainActor
     private static func redeal(_ end: EndRecord, hammerIsHome: Bool, game: Game) {
+        // Mixed doubles: the positioned stones swap owners (guard vs house) when the hammer changes.
+        let oldSetup = HouseLogic.setupRocks(for: end)
         end.hammerIsHome = hammerIsHome
+        HouseLogic.remapSavedPositions(in: end, from: oldSetup, to: HouseLogic.setupRocks(for: end))
         let slots = deliverySlots(
             format: game.format,
             hammerIsHome: hammerIsHome,
